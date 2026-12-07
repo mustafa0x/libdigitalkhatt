@@ -915,7 +915,7 @@ static JustResultByLine justifyLine(const LineTextInfo& lineTextInfo, hb_font_t*
       float xScale = desiredWidth / currentLineWidth;
       auto ff = layout.createFont(font->x_scale / 1000, false);
       hb_font_set_variation(ff, HB_TAG('S', 'C', 'L', 'X'), xScale * 100);
-      auto newCurrentLineWidth = getWidth(lineText, ff, {});
+      auto newCurrentLineWidth = getWidth(lineText, ff, {}, &layout);
 
       hb_font_destroy(ff);
       if (newCurrentLineWidth < currentLineWidth) {
@@ -942,7 +942,7 @@ static JustResultByLine justifyLine(const LineTextInfo& lineTextInfo, hb_font_t*
                               (uint32_t)1,
                               (unsigned int)0,
                               (unsigned int)-1});
-          auto newCurrentLineWidth = getWidth(lineText, font, features);
+          auto newCurrentLineWidth = getWidth(lineText, font, features, &layout);
           if (newCurrentLineWidth < currentLineWidth) {
             currentLineWidth = newCurrentLineWidth;
             // Reuse the measured prefix. A zero-width step can still choose
@@ -978,7 +978,7 @@ std::vector<LineLayoutInfo> FeatureJustifier::justifyPage(
 
   hb_font_t* justifyFont = layout_.createFont(1, newFace);
 
-  int spaceWidth = getWidth(u" ", justifyFont, {});
+  int spaceWidth = getWidth(u" ", justifyFont, {}, &layout_);
 
   auto minRatio = 1000.0;
   auto maxRatio = 0.00000001;
@@ -1001,10 +1001,10 @@ std::vector<LineLayoutInfo> FeatureJustifier::justifyPage(
     double naturalWidth = 0;
     double pageFitWidth = 0;
     if (needsWidth) {
-      if (!oldMadinah) naturalWidth = getWidth(line.text, justifyFont, {});
+      if (!oldMadinah) naturalWidth = getWidth(line.text, justifyFont, {}, &layout_);
       pageFitWidth = naturalWidth;
       if (oldMadinah || (fitLine && layout_.fitPageToPositionedWidth())) {
-        runtime::ShapingBuffer positioned{runtime::shape(line.text, justifyFont, {})};
+        runtime::ShapingBuffer positioned{runtime::shape(line.text, justifyFont, {}, &layout_, {}, false)};
         pageFitWidth = runtime::getBufferWidth(positioned.get());
         // The static 1405 font needs mark positioning in stretch decisions too.
         if (oldMadinah) naturalWidth = pageFitWidth;

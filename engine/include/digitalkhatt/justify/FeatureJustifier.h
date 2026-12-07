@@ -29,6 +29,7 @@ class FeatureJustificationLayout {
   virtual bool fitPageToPositionedWidth() const { return false; }
   virtual double effectiveFontScale(double scale) const { return scale; }
   virtual bool useMadinahSpaceBudgets() const { return false; }
+  virtual bool useCustomShapingCallbacks() const { return true; }
   virtual int scaleBy() const = 0;
   virtual int topSpace() const = 0;
   virtual int interLineSpacing() const = 0;

@@ -283,11 +283,11 @@ static void applyAttachments(std::u16string_view text, hb_font_t* font, hb_buffe
 }
 
 static void shapeRange(hb_buffer_t* buffer, hb_font_t* font, TextView text, unsigned start, int length,
-                       const vector<hb_feature_t>& features) {
+                       const vector<hb_feature_t>& features, const FeatureJustificationLayout* layout) {
   hb_buffer_set_segment_properties(buffer, &savedprops);
   hb_buffer_set_cluster_level(buffer, HB_BUFFER_CLUSTER_LEVEL_MONOTONE_CHARACTERS);
   buffer->justContext = nullptr;
-  buffer->useCallback = true;
+  buffer->useCallback = !layout || layout->useCustomShapingCallbacks();
   buffer->justifyLine = false;
   // Supplying the source line preserves Arabic joining across a cut. Clusters
   // and feature ranges are relative to the source, including for an RTL run.
@@ -370,7 +370,7 @@ hb_buffer_t* shape(TextString text, hb_font_t* font, vector<hb_feature_t> featur
     }, &context, nullptr);
   }
 
-  shapeRange(buffer, font, text, 0, static_cast<int>(text.size()), features);
+  shapeRange(buffer, font, text, 0, static_cast<int>(text.size()), features, layout);
   hb_buffer_set_post_gsub_func(buffer, nullptr, nullptr, nullptr);
   if (context.error) std::rethrow_exception(context.error);
   if ((!parameters.empty() || context.dependentMarks) && !context.applied) throw std::runtime_error("shaper did not provide the required post-GSUB parameter stage");
@@ -397,8 +397,8 @@ hb_buffer_t* shapeForMeasurement(TextString text, hb_font_t* font, vector<hb_fea
   return shape(std::move(text), font, std::move(features), layout, parameters, false);
 }
 
-double getWidth(const TextString& text, hb_font_t* font, const vector<hb_feature_t>& features) {
-  auto buffer = shapeForMeasurement(text, font, features);
+double getWidth(const TextString& text, hb_font_t* font, const vector<hb_feature_t>& features, const FeatureJustificationLayout* layout) {
+  auto buffer = shapeForMeasurement(text, font, features, layout);
   const auto totalWidth = getBufferWidth(buffer);
   hb_buffer_destroy(buffer);
   return totalWidth;
@@ -441,7 +441,7 @@ double getWordWidth(const WordInfo& word, const map<int, vector<TextFontFeatures
     }
   }
 
-  if (shapedText == nullptr && parameters.empty()) return getWidth(text, font, features);
+  if (shapedText == nullptr && parameters.empty()) return getWidth(text, font, features, layout);
 
   ShapingBuffer buffer(shapeForMeasurement(text, font, features, layout, parameters));
   const auto totalWidth = getBufferWidth(buffer.get());
@@ -450,14 +450,14 @@ double getWordWidth(const WordInfo& word, const map<int, vector<TextFontFeatures
 }
 
 static double stretchWidth(TextView line, const StretchWindow& window, hb_font_t* font,
-                           const map<int, vector<TextFontFeatures>>& assigned) {
+                           const map<int, vector<TextFontFeatures>>& assigned, const FeatureJustificationLayout* layout) {
   vector<hb_feature_t> features;
   for (auto it = assigned.lower_bound(window.startIndex); it != assigned.end() && it->first < window.endIndex; ++it)
     for (const auto& feature : it->second)
       features.push_back(characterFeature(feature, static_cast<unsigned>(it->first)));
   disableMarkAttachment(features);
   ShapingBuffer buffer(hb_buffer_create());
-  shapeRange(buffer.get(), font, line, window.startIndex, window.endIndex - window.startIndex, features);
+  shapeRange(buffer.get(), font, line, window.startIndex, window.endIndex - window.startIndex, features, layout);
   return getBufferWidth(buffer.get());
 }
 
@@ -473,9 +473,9 @@ AppliedResult tryApplyFeatures(int wordIndex, const LineTextInfo& lineTextInfo, 
   double newWidth;
   if (window) {
     if (!window->acceptedWidth)
-      window->acceptedWidth = stretchWidth(lineTextInfo.lineText, *window, justInfo.font, justInfo.fontFeatures);
+      window->acceptedWidth = stretchWidth(lineTextInfo.lineText, *window, justInfo.font, justInfo.fontFeatures, justInfo.layout);
     previousWidth = *window->acceptedWidth;
-    newWidth = stretchWidth(lineTextInfo.lineText, *window, justInfo.font, newFeatures);
+    newWidth = stretchWidth(lineTextInfo.lineText, *window, justInfo.font, newFeatures, justInfo.layout);
   } else {
     previousWidth = layout.parWidth;
     newWidth = getWordWidth(wordInfo, newFeatures, justInfo.font, retainGlyphs ? &candidate : nullptr, justInfo.layout, justInfo.globalFeatures, substitutions, justInfo.baselineFeatures);

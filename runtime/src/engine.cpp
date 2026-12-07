@@ -257,6 +257,8 @@ class RuntimeFeatureProvider final
     return std::max(1.0, std::round(engine_.upem * scale)) / engine_.upem;
   }
   bool useMadinahSpaceBudgets() const override { return true; }
+  // The runtime font supplies GPOS variation data, not editor callbacks.
+  bool useCustomShapingCallbacks() const override { return false; }
   int scaleBy() const override { return 0; }
   int topSpace() const override { return 0; }
   int interLineSpacing() const override { return 0; }

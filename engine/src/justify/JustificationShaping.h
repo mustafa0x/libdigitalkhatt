@@ -49,7 +49,8 @@ hb_buffer_t* shape(TextString text, hb_font_t* font,
 hb_buffer_t* shapeForMeasurement(TextString text, hb_font_t* font, std::vector<hb_feature_t> features, const FeatureJustificationLayout* layout = nullptr, const std::vector<GlyphParameterAssignment>& parameters = {});
 double getBufferWidth(hb_buffer_t* buffer);
 double getWidth(const TextString& text, hb_font_t* font,
-                const std::vector<hb_feature_t>& features);
+                const std::vector<hb_feature_t>& features,
+                const FeatureJustificationLayout* layout = nullptr);
 // shapedWord optionally receives the measurement buffer; this avoids
 // reshaping solely to recognize an accepted candidate.
 double getWordWidth(
