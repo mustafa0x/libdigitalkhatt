@@ -199,7 +199,7 @@ static AppliedResult applyAlternate(const LineTextInfo& lineTextInfo, JustInfo& 
       cv01Value = ff->value;
     }
 
-    tempResult.insert_or_assign(fathaIndex, vector<TextFontFeatures>{TextFontFeatures{.name = "cv01", .value = 1 + (int)floor(cv01Value / 3)}});
+    tempResult.insert_or_assign(fathaIndex, vector<TextFontFeatures>{TextFontFeatures{.name = "cv01", .value = static_cast<double>(1 + (int)floor(cv01Value / 3))}});
   }
 
   appliedResult = tryApplyFeatures(wordIndex, lineTextInfo, justInfo, tempResult);
@@ -438,7 +438,7 @@ static AppliedResult applyKashida(
     cv02Value = 2 * cv01Value;
   }
 
-  secondNewFeatures.push_back({.name = "cv02", .value = cv02Value});
+  secondNewFeatures.push_back({.name = "cv02", .value = static_cast<double>(cv02Value)});
 
   tempResult.insert_or_assign(firstIndexInLine, firstNewFeatures);
   tempResult.insert_or_assign(secondIndexInLine, secondNewFeatures);
@@ -509,7 +509,7 @@ static AppliedResult applyKaf(
     if (ff != firstNewFeatures.end()) {
       cv01Value = ff->value;
     }
-    tempResult.insert_or_assign(fathaIndex, vector<TextFontFeatures>{{.name = "cv01", .value = 1 + (int)floor(cv01Value / 3)}});
+    tempResult.insert_or_assign(fathaIndex, vector<TextFontFeatures>{{.name = "cv01", .value = static_cast<double>(1 + (int)floor(cv01Value / 3))}});
   }
 
   auto appliedResult = tryApplyFeatures(
