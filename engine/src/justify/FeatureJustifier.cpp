@@ -988,20 +988,28 @@ std::vector<LineLayoutInfo> FeatureJustifier::justifyPage(
     tajweedResults = tajweedService.applyTajweedByPage(lines, mushafLayout.find("indopak") != std::string::npos);
   }
 
+  const bool oldMadinah = mushafLayout == "oldmadinah";
   vector<double> naturalWidths;
   naturalWidths.reserve(lines.size());
   const bool fitPage = justOption.justStyle == JustStyle::SameSizeByPage || justOption.justStyle == JustStyle::FontSizeXScale;
   for (const auto& line : lines) {
     const bool needsWidth = line.lineType == LineType::Line || (fitPage && line.width != 0);
-    const double naturalWidth = needsWidth ? getWidth(line.text, justifyFont, {}) : 0;
-    naturalWidths.push_back(naturalWidth);
-    if (!fitPage || line.width == 0) continue;
-    const double fontSizeLineWidthRatio = FONTSIZE * emScale / line.width;
-    double pageFitWidth = naturalWidth;
-    if (layout_.fitPageToPositionedWidth()) {
-      runtime::ShapingBuffer positioned{runtime::shape(line.text, justifyFont, {})};
-      pageFitWidth = runtime::getBufferWidth(positioned.get());
+    const bool fitLine = fitPage && line.width != 0;
+    double naturalWidth = 0;
+    double pageFitWidth = 0;
+    if (needsWidth) {
+      if (!oldMadinah) naturalWidth = getWidth(line.text, justifyFont, {});
+      pageFitWidth = naturalWidth;
+      if (oldMadinah || (fitLine && layout_.fitPageToPositionedWidth())) {
+        runtime::ShapingBuffer positioned{runtime::shape(line.text, justifyFont, {})};
+        pageFitWidth = runtime::getBufferWidth(positioned.get());
+        // The static 1405 font needs mark positioning in stretch decisions too.
+        if (oldMadinah) naturalWidth = pageFitWidth;
+      }
     }
+    naturalWidths.push_back(naturalWidth);
+    if (!fitLine) continue;
+    const double fontSizeLineWidthRatio = FONTSIZE * emScale / line.width;
     const double ratio = (FONTSIZE / fontSizeLineWidthRatio) / pageFitWidth;
     minRatio = min(ratio, minRatio);
     maxRatio = max(ratio, maxRatio);
@@ -1058,7 +1066,7 @@ std::vector<LineLayoutInfo> FeatureJustifier::justifyPage(
       justResultByLine.simpleSpacing = spaceWidth;
       justResultByLine.xScale = 1;
     } else {
-      justResultByLine = justifyLine(lineTextInfo, justifyFont, fontSizeLineWidthRatio * fontRatio, naturalWidths[lineIdx], spaceWidth, justOption, layout_, mushafLayout == "oldmadinah");
+      justResultByLine = justifyLine(lineTextInfo, justifyFont, fontSizeLineWidthRatio * fontRatio, naturalWidths[lineIdx], spaceWidth, justOption, layout_, oldMadinah);
     }
 
     hb_font_t* shapeFont = justifyFont;
