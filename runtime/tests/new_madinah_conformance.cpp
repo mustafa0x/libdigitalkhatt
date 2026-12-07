@@ -29,6 +29,8 @@ constexpr dk_page_options_v1_t kOptions{DK_PAGE_OPTIONS_V1_SIZE,
 constexpr std::array kExpected{
     std::pair{1u, UINT64_C(0x9e3f97a27de7d797)},
     std::pair{2u, UINT64_C(0xab80e536cf4ffe8c)},
+    // Still fails with the positioning fix alone: stretch selection differs.
+    std::pair{12u, UINT64_C(0x12d9dc5299d0a486)},
     std::pair{187u, UINT64_C(0xa13a3eda2ae5d51f)},
     std::pair{442u, UINT64_C(0xf05d2a91a1e959ef)},
     std::pair{604u, UINT64_C(0x3a96b96090dd6a33)},
@@ -83,7 +85,15 @@ void check_public_basmala(dk_engine_t* engine) {
       DK_PAGE_LINE_ROLE_BASMALA, DK_PAGE_ALIGNMENT_CENTER};
   auto page = shape(engine, &input, 1);
   // Public workflow fixture. Width in design units from rc.3, rounded.
-  check_basmala(line_info(page.get(), 0), 11448);
+  const auto line = line_info(page.get(), 0);
+  check_basmala(line, 11448);
+  dk_page_glyph_v1_t mark{};
+  mark.struct_size = DK_PAGE_GLYPH_V1_SIZE;
+  require(dk_page_get_glyph_v1(page.get(), 0, 4, &mark) == DK_STATUS_OK &&
+          mark.glyph_id == 49 && mark.cluster == 3 &&
+          std::abs(mark.x_offset / line.font_scale - 2056) < 3 &&
+          std::abs(mark.y_offset / line.font_scale - 651) < 3,
+          "1441 basmala mark follows the stretched anchor");
 }
 
 void check_corpus(dk_engine_t* engine, const char* path) {
