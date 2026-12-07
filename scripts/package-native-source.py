@@ -81,6 +81,7 @@ def main():
             'engine/tests/declpolicy',
             'runtime',
             'lib/harfbuzz/CMakeLists.txt',
+            'lib/harfbuzz/runtime-compat.patch',
             'lib/harfbuzz/tests',
             'packages',
             'scripts',

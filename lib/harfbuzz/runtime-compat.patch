@@ -1,0 +1,255 @@
+diff --git a/src/OT/Layout/GSUB/AlternateSetWithParameters.hh b/src/OT/Layout/GSUB/AlternateSetWithParameters.hh
+index 23d191fd6..4c0f6ed25 100644
+--- a/src/OT/Layout/GSUB/AlternateSetWithParameters.hh
++++ b/src/OT/Layout/GSUB/AlternateSetWithParameters.hh
+@@ -12,12 +12,35 @@ namespace GSUB_impl {
+  * Parameter-set offsets are relative to this set. */
+ struct AlternateSetWithParameters
+ {
++  struct LegacyTatweels
++  {
++    bool sanitize (hb_sanitize_context_t *c) const
++    { return c->check_struct (this); }
++
++    F16DOT16 left, right;
++    DEFINE_SIZE_STATIC (8);
++  };
++
++  // In legacy normalized exports this word is the integer part of LTAT
++  // (-1, 0, or 1), not the first parameter-set offset.
++  bool is_legacy () const
++  {
++    if (!alternates.len) return false;
++    const auto &sets = StructAfter<decltype (parameterSetsX)> (alternates);
++    return sets.len == alternates.len && (sets[0] <= 1 || sets[0] == 0xFFFFu);
++  }
++
++  const Array16Of<LegacyTatweels> &legacy_tatweels () const
++  { return StructAfter<Array16Of<LegacyTatweels>> (alternates); }
++
+   bool sanitize (hb_sanitize_context_t *c) const
+   {
+     TRACE_SANITIZE (this);
+     if (unlikely (!alternates.sanitize (c))) return_trace (false);
+     const auto &parameterSets =
+ 	StructAfter<decltype (parameterSetsX)> (alternates);
++    if (alternates.len && c->check_range (&parameterSets, 4) && is_legacy ())
++      return_trace (legacy_tatweels ().sanitize (c));
+     return_trace (parameterSets.sanitize (c, this));
+   }
+ 
+@@ -53,7 +76,13 @@ struct AlternateSetWithParameters
+     if (unlikely (alt_index > parameterSets.len)) return_trace (false);
+ 
+     auto &info = c->buffer->cur ();
+-    if (!(this + parameterSets[alt_index - 1]).apply (c->font, info))
++    if (is_legacy ())
++    {
++      const auto &tats = legacy_tatweels ()[alt_index - 1];
++      if (!c->font->add_glyph_tatweels (info, tats.left.to_float (), tats.right.to_float ()))
++        return_trace (false);
++    }
++    else if (!(this + parameterSets[alt_index - 1]).apply (c->font, info))
+       return_trace (false);
+     c->replace_glyph (alternates[alt_index - 1]);
+     return_trace (true);
+diff --git a/src/OT/Layout/GSUB/SingleSubstFormat11.hh b/src/OT/Layout/GSUB/SingleSubstFormat11.hh
+index 2bbb03dfe..362615025 100644
+--- a/src/OT/Layout/GSUB/SingleSubstFormat11.hh
++++ b/src/OT/Layout/GSUB/SingleSubstFormat11.hh
+@@ -21,13 +21,13 @@ struct SingleSubstFormat11
+   void closure (hb_closure_context_t *c) const
+   {
+     if (unlikely (!(this + coverage).intersects (c->glyphs))) return;
+-    c->output->add_array (substitutes.arrayZ, substitutes.len);
++    collect_substitutes (c->output);
+   }
+ 
+   void collect_glyphs (hb_collect_glyphs_context_t *c) const
+   {
+     if (unlikely (!(this + coverage).collect_coverage (c->input))) return;
+-    c->output->add_array (substitutes.arrayZ, substitutes.len);
++    collect_substitutes (c->output);
+   }
+ 
+   const Coverage &get_coverage () const { return this + coverage; }
+@@ -38,6 +38,37 @@ struct SingleSubstFormat11
+ 	   (this + coverage).get_coverage (c->glyphs[0]) != NOT_COVERED;
+   }
+ 
++  // Legacy normalized LTAT/RTAT exports put 10-byte records immediately
++  // before coverage. Modern exports use parallel glyph and offset arrays.
++  struct LegacyRecord
++  {
++    bool sanitize (hb_sanitize_context_t *c) const
++    { return c->check_struct (this); }
++
++    HBGlyphID16 glyph;
++    F16DOT16 left, right;
++    DEFINE_SIZE_STATIC (10);
++  };
++
++  bool is_legacy () const
++  {
++    if (!substitutes.len || coverage != 6 + 10u * substitutes.len)
++      return false;
++    const auto &sets = StructAfter<decltype (parameterSetsX)> (substitutes);
++    return sets.len != substitutes.len || sets[0] != 8 + 4u * substitutes.len;
++  }
++
++  const Array16Of<LegacyRecord> &legacy_records () const
++  { return reinterpret_cast<const Array16Of<LegacyRecord> &> (substitutes); }
++
++  void collect_substitutes (hb_set_t *out) const
++  {
++    if (is_legacy ())
++      for (const auto &record : legacy_records ()) out->add (record.glyph);
++    else
++      out->add_array (substitutes.arrayZ, substitutes.len);
++  }
++
+   bool apply (hb_ot_apply_context_t *c) const
+   {
+     TRACE_APPLY (this);
+@@ -46,6 +77,16 @@ struct SingleSubstFormat11
+     if (likely (index == NOT_COVERED)) return_trace (false);
+     if (unlikely (index >= substitutes.len)) return_trace (false);
+ 
++    if (is_legacy ())
++    {
++      const auto &record = legacy_records ()[index];
++      auto &info = c->buffer->cur ();
++      if (!c->font->add_glyph_tatweels (info, record.left.to_float (), record.right.to_float ()))
++        return_trace (false);
++      c->replace_glyph (record.glyph);
++      return_trace (true);
++    }
++
+     const auto &parameterSets =
+ 	StructAfter<decltype (parameterSetsX)> (substitutes);
+     if (unlikely (index >= parameterSets.len)) return_trace (false);
+@@ -70,8 +111,14 @@ struct SingleSubstFormat11
+     if (unlikely (!coverage.sanitize (c, this) ||
+ 		  !substitutes.sanitize (c)))
+       return_trace (false);
++    if (!substitutes.len) return_trace (true);
+     const auto &parameterSets =
+ 	StructAfter<decltype (parameterSetsX)> (substitutes);
++    if (coverage == 6 + 10u * substitutes.len)
++    {
++      if (!c->check_range (&parameterSets, 4)) return_trace (false);
++      if (is_legacy ()) return_trace (legacy_records ().sanitize (c));
++    }
+     return_trace (parameterSets.sanitize (c, this));
+   }
+ 
+diff --git a/src/hb-font.cc b/src/hb-font.cc
+index 5c88dd831..aeb4e9351 100644
+--- a/src/hb-font.cc
++++ b/src/hb-font.cc
+@@ -689,8 +689,8 @@ hb_font_get_cursive_anchor_default (hb_font_t *font,
+ 				    hb_position_t *y,
+ 				    void *user_data)
+ {
+-  *x = 0;
+-  *y = 0;
++  if (x) *x = 0;
++  if (y) *y = 0;
+ 
+   return false;
+ }
+diff --git a/src/hb-ot-layout-jtst-table.hh b/src/hb-ot-layout-jtst-table.hh
+index 1bf99828f..00fc595ed 100644
+--- a/src/hb-ot-layout-jtst-table.hh
++++ b/src/hb-ot-layout-jtst-table.hh
+@@ -23,7 +23,7 @@ struct JtstAfterGsub
+   bool sanitize (hb_sanitize_context_t *c) const
+   {
+     TRACE_SANITIZE (this);
+-    return_trace (true);
++    return_trace (lookupList.sanitize (c));
+   }
+ 
+   protected:  
+@@ -39,12 +39,15 @@ struct JtstStep
+   bool sanitize (hb_sanitize_context_t *c) const
+   {
+     TRACE_SANITIZE (this);
+-    return_trace (true);
++    return_trace (c->check_struct (this) && lookupList.sanitize (c));
+   }
+ 
+   protected:
+   HBUINT32 flags;
+   JtstLookupList lookupList;
++
++  public:
++  DEFINE_SIZE_MIN (4);
+ };
+ 
+ struct JtstSteps : List16OfOffset16To<JtstStep>
+diff --git a/src/hb-ot-shape.cc b/src/hb-ot-shape.cc
+index 33a56eb1f..0ac074e4a 100644
+--- a/src/hb-ot-shape.cc
++++ b/src/hb-ot-shape.cc
+@@ -1259,7 +1259,7 @@ hb_ot_justify_line (hb_ot_shape_context_t *c)
+ 			    : c->font->face->table.JTST->get_shrink_steps ();
+     unsigned int stepIndex = 0;
+ 
+-    auto *gsub = c->face->table.GSUB.get_relaxed ();
++    const auto &gsub = *c->face->table.GSUB;
+ 
+     while (stepIndex < steps.len &&
+ 	   ((isStretch && diff > 0) || (!isStretch && diff < 0)))
+@@ -1285,7 +1285,9 @@ hb_ot_justify_line (hb_ot_shape_context_t *c)
+ 
+ 	  for (int j = 0; j < lookupLen; j++)
+ 	  {
+-	    int lookup_index = lookups[j];
++	    unsigned lookup_index = lookups[j];
++	    auto *accel = gsub.get_accel (lookup_index);
++	    if (unlikely (!accel)) continue;
+ 	    const unsigned int table_index = 0u;
+ 
+ 	    OT::hb_ot_apply_context_t ac (table_index, c->font, c->buffer);
+@@ -1299,15 +1301,7 @@ hb_ot_justify_line (hb_ot_shape_context_t *c)
+ 
+ 	    needPosition = true;
+ 
+-	    auto *tt = gsub->get_accel (lookup_index);
+-
+-
+-	    // auto ret = tt && tt->apply (&ac, l.get_subtable_count (), false);
+-
+-	    hb_ot_layout_substitute_lookup (
+-		&ac,
+-		c->font->face->table.GSUB->table->get_lookup (lookup_index),
+-		*tt);
++	    hb_ot_layout_substitute_lookup (&ac, gsub.table->get_lookup (lookup_index), *accel);
+ 	  }
+ 
+ 	  justContext.justify (diff, c->buffer, glyph_pos);
+@@ -1344,7 +1338,9 @@ hb_ot_justify_line (hb_ot_shape_context_t *c)
+     {
+       for (int j = 0; j < aftergsubLen; j++)
+       {
+-	int lookup_index = aftergsubLookups[j];
++	unsigned lookup_index = aftergsubLookups[j];
++	auto *accel = gsub.get_accel (lookup_index);
++	if (unlikely (!accel)) continue;
+ 	const unsigned int table_index = 0u;
+ 
+ 	OT::hb_ot_apply_context_t ac (table_index, c->font, c->buffer);
+@@ -1355,11 +1351,7 @@ hb_ot_justify_line (hb_ot_shape_context_t *c)
+ 	ac.set_auto_zwj (1, false);
+ 	ac.set_auto_zwnj (1, false);
+ 
+-	auto *tt = gsub->get_accel (lookup_index);
+-
+-	hb_ot_layout_substitute_lookup (
+-	    &ac, c->font->face->table.GSUB->table->get_lookup (lookup_index),
+-	    *tt);
++	hb_ot_layout_substitute_lookup (&ac, gsub.table->get_lookup (lookup_index), *accel);
+       }
+       hb_ot_position (c);
+     }

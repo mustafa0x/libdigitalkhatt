@@ -6,6 +6,24 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Apply the compatibility fix to a build-tree copy, not to the pinned checkout.
+find_package(Git REQUIRED)
+set(hb_source "${CMAKE_CURRENT_BINARY_DIR}/patched")
+set(hb_patch "${CMAKE_CURRENT_SOURCE_DIR}/runtime-compat.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${hb_patch}")
+file(COPY harfbuzz/src DESTINATION "${hb_source}")
+foreach(path IN ITEMS
+    OT/Layout/GSUB/SingleSubstFormat11.hh
+    OT/Layout/GSUB/AlternateSetWithParameters.hh
+    hb-font.cc hb-ot-layout-jtst-table.hh hb-ot-shape.cc)
+  configure_file("harfbuzz/src/${path}" "${hb_source}/src/${path}" COPYONLY)
+endforeach()
+execute_process(
+  COMMAND "${CMAKE_COMMAND}" -E env "GIT_CEILING_DIRECTORIES=${CMAKE_CURRENT_BINARY_DIR}"
+    "${GIT_EXECUTABLE}" apply --no-index --whitespace=nowarn "${hb_patch}"
+  WORKING_DIRECTORY "${hb_source}"
+  COMMAND_ERROR_IS_FATAL ANY)
+
 # Source Files
 set(SRC_FILES
     harfbuzz/src/hb-unicode.cc
@@ -63,6 +81,8 @@ set(SRC_FILES
     harfbuzz/src/hb-face-builder.cc
 )
 
+list(TRANSFORM SRC_FILES REPLACE "^harfbuzz" "${hb_source}")
+
 # Add library to build.
 add_library(${PROJECT_NAME} STATIC ${SRC_FILES} ${HEADERS_FILES})
 
@@ -73,7 +93,7 @@ endif (UNIX)
 
 include(GNUInstallDirs)
 target_include_directories(${PROJECT_NAME} PUBLIC
-  "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/harfbuzz/src>"
+  "$<BUILD_INTERFACE:${hb_source}/src>"
   "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/digitalkhatt/harfbuzz>")
 
 if(BUILD_TESTING AND NOT EMSCRIPTEN)
