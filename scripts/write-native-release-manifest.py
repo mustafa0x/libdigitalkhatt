@@ -40,7 +40,7 @@ def main():
         'production_distribution': False,
         'license': 'MIT',
         'source': {
-            'repository': 'https://github.com/mustafa0x/visualmetafont',
+            'repository': 'https://github.com/mustafa0x/libdigitalkhatt',
             'revision': git('rev-parse', 'HEAD'),
             'harfbuzz_revision': git('rev-parse', 'HEAD:lib/harfbuzz/harfbuzz'),
             'pcre2_revision': PCRE2_REVISION,
