@@ -262,6 +262,8 @@ static const auto regexBeh = vector<Regex16>{makeRegex16(u"^.+(?<k1>[بتثني�
 static const auto regexBehNonGreedy = vector<Regex16>{makeRegex16(u"^.+?(?<k1>[بتثنيسشصض][بتثنيم]).+$")};
 static const auto regexFinaAscendant = vector<Regex16>{
     makeRegex16(formatPattern(u"^.*(?<k1>[%1][%2])$", rightKashExp + u"ل", finalAscendant))};
+static const auto regexOldFinaAscendant = vector<Regex16>{
+    makeRegex16(formatPattern(u"^.*(?<k1>[%1][%2])$", rightKashExp, finalAscendant))};
 static const auto regexOtherKashidas = vector<Regex16>{
     makeRegex16(formatPattern(u".*(?<k1>[%1][رز])", rightKashExp)),
     makeRegex16(formatPattern(u".*(?<k1>[%1](?:[%2]|[%3]))", rightKashExp, mediLeftAsendant, leftKashNoRaZay)),
@@ -393,8 +395,7 @@ static AppliedResult applyKashida(
   } else if (
       chark3 == U'ل' &&
       (chark4 == U'ك' ||
-       // chark4 == U'د' ||
-       // chark4 == U'ذ' ||
+       (justInfo.oldMadinah && (chark4 == U'د' || chark4 == U'ذ')) ||
        chark4 == U'ة' ||
        (chark4 == U'ه' &&
         subWordInfo.baseIndexes.back() == secondMatchIndex))) {
@@ -471,7 +472,7 @@ static AppliedResult applyKaf(
   auto firstPrevFeatures = tempResult[firstIndexInLine];
   auto secondPrevFeatures = tempResult[secondIndexInLine];
 
-  if (chark4 == U'ن') {
+  if (!justInfo.oldMadinah && chark4 == U'ن') {
     for (const auto& feature : secondPrevFeatures) {
       if (feature.name == "cv01" && feature.value > 0) {
         return AppliedResult::Forbiden;
@@ -538,7 +539,7 @@ static bool applyKashidasSubWords(
       type = StretchType::Beh;
       break;
     case StretchType::FinaAscendant:
-      regExprs = regexFinaAscendant;
+      regExprs = justInfo.oldMadinah ? regexOldFinaAscendant : regexFinaAscendant;
       break;
     case StretchType::OtherKashidas:
       regExprs = regexOtherKashidas;
@@ -872,7 +873,7 @@ static std::vector<runtime::StretchWindow> stretchWindows(const std::vector<Word
 static JustResultByLine justifyLine(const LineTextInfo& lineTextInfo, hb_font_t* font, double fontSizeLineWidthRatio,
                                     double currentLineWidth, int spaceWidth,
                                     JustOption justOption,
-                                    FeatureJustificationLayout& layout) {
+                                    FeatureJustificationLayout& layout, bool oldMadinah) {
   auto desiredWidth = FONTSIZE / fontSizeLineWidthRatio;
 
   const auto& lineText = lineTextInfo.lineText;
@@ -896,7 +897,8 @@ static JustResultByLine justifyLine(const LineTextInfo& lineTextInfo, hb_font_t*
                         .textLineWidth = currentLineWidth,
                         .font = font,
                         .layout = &layout,
-                        .catalog = layout.justificationCatalog()};
+                        .catalog = layout.justificationCatalog(),
+                        .oldMadinah = oldMadinah};
       justInfo.layoutResult.resize(lineTextInfo.wordInfos.size());
       justInfo.stretchWindows = stretchWindows(lineTextInfo.wordInfos);
       stretchLine(lineTextInfo, justInfo, justOption.justType);
@@ -1049,7 +1051,7 @@ std::vector<LineLayoutInfo> FeatureJustifier::justifyPage(
       justResultByLine.simpleSpacing = spaceWidth;
       justResultByLine.xScale = 1;
     } else {
-      justResultByLine = justifyLine(lineTextInfo, justifyFont, fontSizeLineWidthRatio * fontRatio, naturalWidths[lineIdx], spaceWidth, justOption, layout_);
+      justResultByLine = justifyLine(lineTextInfo, justifyFont, fontSizeLineWidthRatio * fontRatio, naturalWidths[lineIdx], spaceWidth, justOption, layout_, mushafLayout == "oldmadinah");
     }
 
     hb_font_t* shapeFont = justifyFont;

@@ -26,16 +26,11 @@ using std::vector;
 const TextString rightNoJoinLetters = u"آاٱأإدذرزوؤءة";
 const TextString dualJoinLetters = u"بتثجحخسشصضطظعغفقكلمنهيئى";
 
-set<char16_t> bases{};
-
-void initBases() {
-  for (int i = 0; i < static_cast<int>(dualJoinLetters.size()); i++) {
-    bases.insert(dualJoinLetters.at(i));
-  }
-  for (int i = 0; i < static_cast<int>(rightNoJoinLetters.size()); i++) {
-    bases.insert(rightNoJoinLetters.at(i));
-  }
-}
+const auto bases = [] {
+  set<char16_t> result(dualJoinLetters.begin(), dualJoinLetters.end());
+  result.insert(rightNoJoinLetters.begin(), rightNoJoinLetters.end());
+  return result;
+}();
 
 hb_segment_properties_t savedprops{
     HB_DIRECTION_RTL,
@@ -54,10 +49,6 @@ std::string shrinkFeatureName(int index) {
 }
 
 LineTextInfo analyzeLineForJust(TextString lineText) {
-  if (bases.size() == 0) {
-    initBases();
-  }
-
   LineTextInfo lineTextInfo = {
       .lineText = lineText,
       .ayaSpaceIndexes = {},

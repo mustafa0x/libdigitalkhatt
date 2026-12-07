@@ -149,6 +149,7 @@ struct JustInfo {
   const FeatureJustificationLayout* layout = nullptr;
   const CompiledJustificationCatalog* catalog = nullptr;
   int lineIndex = -1;
+  bool oldMadinah = false;
   hb_buffer_t* recognitionBuffer = nullptr;
   // Last accepted measurement per word, with word-relative clusters. Used
   // only for recognition; GSUB still replays from the original text in order.
