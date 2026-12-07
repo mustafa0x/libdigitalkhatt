@@ -155,10 +155,14 @@ PageStats inspect_page(const dk_page_t* page, dk_engine_t* engine,
     require(line.flags == 0 && line.role == DK_PAGE_LINE_ROLE_ORDINARY &&
                 line.alignment == DK_PAGE_ALIGNMENT_DISTRIBUTE &&
                 line.x_origin == 0 && line.desired_width == 16659 &&
-                std::abs(line.final_width - 16659) < 1e-8 &&
-                line.font_scale == 1 && line.x_scale == 1 &&
+                std::isfinite(line.font_scale) &&
+                line.font_scale > 0 && line.font_scale <= 1 &&
+                std::abs(line.final_width - line.desired_width) <=
+                    line.desired_width / 1000.0 &&
+                line.x_scale == 1 &&
                 (!strict_page43 ||
-                 line.glyph_count == kPage43GlyphCounts[line_index]),
+                 (line.font_scale == 1 &&
+                  line.glyph_count == kPage43GlyphCounts[line_index])),
             "page 43 line geometry");
 
     stats.digest = mix(stats.digest, line_index);

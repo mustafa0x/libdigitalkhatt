@@ -24,6 +24,10 @@ class FeatureJustificationLayout {
   virtual ~FeatureJustificationLayout() = default;
 
   virtual hb_font_t* createFont(double scale, bool newFace) = 0;
+  // Static OpenType providers may include advance-changing GPOS features
+  // that depend on mark positioning. Include those in the page scale.
+  virtual bool fitPageToPositionedWidth() const { return false; }
+  virtual double effectiveFontScale(double scale) const { return scale; }
   virtual int scaleBy() const = 0;
   virtual int topSpace() const = 0;
   virtual int interLineSpacing() const = 0;

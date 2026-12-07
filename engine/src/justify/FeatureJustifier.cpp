@@ -997,7 +997,12 @@ std::vector<LineLayoutInfo> FeatureJustifier::justifyPage(
     naturalWidths.push_back(naturalWidth);
     if (!fitPage || line.width == 0) continue;
     const double fontSizeLineWidthRatio = FONTSIZE * emScale / line.width;
-    const double ratio = (FONTSIZE / fontSizeLineWidthRatio) / naturalWidth;
+    double pageFitWidth = naturalWidth;
+    if (layout_.fitPageToPositionedWidth()) {
+      runtime::ShapingBuffer positioned{runtime::shape(line.text, justifyFont, {})};
+      pageFitWidth = runtime::getBufferWidth(positioned.get());
+    }
+    const double ratio = (FONTSIZE / fontSizeLineWidthRatio) / pageFitWidth;
     minRatio = min(ratio, minRatio);
     maxRatio = max(ratio, maxRatio);
   }
@@ -1031,6 +1036,8 @@ std::vector<LineLayoutInfo> FeatureJustifier::justifyPage(
   } else {
     fontRatio = 1;
   }
+
+  if (fontRatio != 1) fontRatio = layout_.effectiveFontScale(emScale * fontRatio) / emScale;
 
   for (auto lineIdx = 0; lineIdx < static_cast<int>(lines.size()); lineIdx++) {
     auto& line = lines[lineIdx];

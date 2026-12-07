@@ -248,6 +248,13 @@ class RuntimeFeatureProvider final
     char name[128];
     return hb_font_get_glyph_name(font, glyph, name, sizeof(name)) ? name : "";
   }
+  bool fitPageToPositionedWidth() const override {
+    return engine_.profile == DK_PAGE_PROFILE_MADINAH_1441_V1;
+  }
+  double effectiveFontScale(double scale) const override {
+    if (engine_.profile != DK_PAGE_PROFILE_MADINAH_1441_V1) return scale;
+    return std::max(1.0, std::round(engine_.upem * scale)) / engine_.upem;
+  }
   int scaleBy() const override { return 0; }
   int topSpace() const override { return 0; }
   int interLineSpacing() const override { return 0; }
