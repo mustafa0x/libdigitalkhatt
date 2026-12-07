@@ -130,6 +130,38 @@ if(DIGITALKHATT_ENGINE_BUILD_TESTS)
     COMMAND digitalkhatt_page_conformance
       "${DIGITALKHATT_ENGINE_TEST_FONT}"
   )
+  add_executable(digitalkhatt_new_madinah_conformance
+    tests/new_madinah_conformance.cpp)
+  target_compile_features(digitalkhatt_new_madinah_conformance PRIVATE cxx_std_20)
+  target_link_libraries(digitalkhatt_new_madinah_conformance PRIVATE digitalkhatt::engine)
+
+  # The release workflow uses the public upstream font, not Muhaffidh's assets.
+  file(SHA256 "${DIGITALKHATT_ENGINE_TEST_FONT}" conformance_font_hash)
+  if(conformance_font_hash STREQUAL "ac3708d7ef9b9cda672ec86eaa01db399e7cfd2bd85a73031a37ad69fa24b057")
+    add_test(NAME digitalkhatt_1441_basmala
+      COMMAND digitalkhatt_new_madinah_conformance "${DIGITALKHATT_ENGINE_TEST_FONT}")
+  endif()
+
+  set(DIGITALKHATT_ENGINE_1441_TEST_FONT "" CACHE FILEPATH
+      "Muhaffidh's pinned digitalkhatt-runtime.otf")
+  set(DIGITALKHATT_ENGINE_1441_TEST_CORPUS "" CACHE FILEPATH
+      "Muhaffidh's pinned new-madinah-v1.dkc")
+  if(DIGITALKHATT_ENGINE_1441_TEST_FONT OR DIGITALKHATT_ENGINE_1441_TEST_CORPUS)
+    if(NOT EXISTS "${DIGITALKHATT_ENGINE_1441_TEST_FONT}" OR
+       NOT EXISTS "${DIGITALKHATT_ENGINE_1441_TEST_CORPUS}")
+      message(FATAL_ERROR "1441 conformance requires both the pinned font and corpus")
+    endif()
+    file(SHA256 "${DIGITALKHATT_ENGINE_1441_TEST_FONT}" font_hash)
+    file(SHA256 "${DIGITALKHATT_ENGINE_1441_TEST_CORPUS}" corpus_hash)
+    if(NOT font_hash STREQUAL "2d05d40f2c23057e148c42efe8cb21e1f92c22d29cc8476f7857dbfc5273c082"
+       OR NOT corpus_hash STREQUAL "f37645a21cb9475515c71f7b756de76409e89bbc7f93c30670bf727b18a00fc3")
+      message(FATAL_ERROR "1441 conformance inputs do not match the rc.3 reference")
+    endif()
+    add_test(NAME digitalkhatt_1441_page_parity
+      COMMAND digitalkhatt_new_madinah_conformance
+        "${DIGITALKHATT_ENGINE_1441_TEST_FONT}" "${DIGITALKHATT_ENGINE_1441_TEST_CORPUS}")
+  endif()
+
   add_executable(digitalkhatt_old_madinah_probe tests/old_madinah_probe.cpp)
   target_compile_features(digitalkhatt_old_madinah_probe PRIVATE cxx_std_20)
   target_link_libraries(digitalkhatt_old_madinah_probe PRIVATE digitalkhatt::engine)

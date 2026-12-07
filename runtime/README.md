@@ -73,6 +73,15 @@ Set `DIGITALKHATT_ENGINE_TEST_FONT` to exercise another compatible font. Set
 enable the strict page-43 parity fixture (15 lines, 1,352 glyphs, and 1,230
 visible outlines).
 
+The release workflow's pinned upstream test font also checks that variable
+basmala anchors position the elongated glyphs correctly. For the exact
+Muhaffidh 1441 regression, configure both `DIGITALKHATT_ENGINE_1441_TEST_FONT`
+(`vendor/digitalkhatt-runtime.otf`) and `DIGITALKHATT_ENGINE_1441_TEST_CORPUS`
+(`digitalkhatt/new-madinah-v1.dkc`). The test verifies the input hashes at
+configure time and compares the ordered glyph IDs, UTF-16 clusters and LTAT/RTAT
+values on pages 1, 2, 187, 442 and 604 against rc.3. The inputs are external and
+aren't redistributed by this repository.
+
 Set `DIGITALKHATT_ENGINE_OLD_MADINAH_TEST_FONT` to an external static Old Madinah font to enable the pilot test. The tested font is Muhaffidh's `public/dk-fonts/oldmadina.otf`, SHA-256 `86fc18f670aec9de17fe7ad310b8cfd86848c41aa966e09c4bf67f5f083d6174`. It is not bundled in this SDK. The regression freezes web page 604 line 4 glyph/cluster output, verifies strict legacy constructors, file/memory ownership, unsupported contracts, profile mismatch, static outline rules, concurrency, and page lifetime. Ordinary tests still run without that optional external font; enabling the Old Madinah test is required when validating this pilot.
 
 `digitalkhatt_old_madinah_probe FONT INPUT.tsv` emits public-API geometry and base outlines for an external corpus. Muhaffidh's `native/scripts/check_old_madinah_runtime.mjs` drives it against all 604 web pages, including heading/basmala scaling, cluster/variant selection, positioned advances/offsets, and outlines. Integer requested widths permit at most 0.5 font units of placement difference from the web's fractional widths. This does not validate platform page furniture, interaction, or painted Tajweed.
