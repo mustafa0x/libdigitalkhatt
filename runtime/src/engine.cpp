@@ -6,6 +6,7 @@
 #include <hb.h>
 #include <hb-ot.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -255,6 +256,7 @@ class RuntimeFeatureProvider final
     if (engine_.profile != DK_PAGE_PROFILE_MADINAH_1441_V1) return scale;
     return std::max(1.0, std::round(engine_.upem * scale)) / engine_.upem;
   }
+  bool useMadinahSpaceBudgets() const override { return true; }
   int scaleBy() const override { return 0; }
   int topSpace() const override { return 0; }
   int interLineSpacing() const override { return 0; }

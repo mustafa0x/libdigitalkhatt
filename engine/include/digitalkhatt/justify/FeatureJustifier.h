@@ -28,6 +28,7 @@ class FeatureJustificationLayout {
   // that depend on mark positioning. Include those in the page scale.
   virtual bool fitPageToPositionedWidth() const { return false; }
   virtual double effectiveFontScale(double scale) const { return scale; }
+  virtual bool useMadinahSpaceBudgets() const { return false; }
   virtual int scaleBy() const = 0;
   virtual int topSpace() const = 0;
   virtual int interLineSpacing() const = 0;

@@ -886,9 +886,12 @@ static JustResultByLine justifyLine(const LineTextInfo& lineTextInfo, hb_font_t*
   result.ayaSpacing = spaceWidth;
 
   if (diff > 0) {
-    const auto spaceCount = lineTextInfo.spaces.size();
-    const double maxStretchPerSpace = std::max(250 - spaceWidth, 0);
-    const double spaceCapacity = maxStretchPerSpace * spaceCount;
+    const bool madinahBudgets = layout.useMadinahSpaceBudgets();
+    const int standardBudget = std::max(250 - spaceWidth, 0);
+    result.simpleStretchBudget = madinahBudgets ? std::min(100, spaceWidth) : standardBudget;
+    result.ayaStretchBudget = madinahBudgets ? std::min(200, spaceWidth * 2) : standardBudget;
+    const double spaceCapacity = result.simpleStretchBudget * lineTextInfo.simpleSpaceIndexes.size()
+                               + result.ayaStretchBudget * lineTextInfo.ayaSpaceIndexes.size();
     const double spaceStretch = std::min(diff, spaceCapacity);
     currentLineWidth += spaceStretch;
 
