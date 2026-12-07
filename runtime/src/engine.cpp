@@ -249,7 +249,7 @@ class RuntimeFeatureProvider final
     char name[128];
     return hb_font_get_glyph_name(font, glyph, name, sizeof(name)) ? name : "";
   }
-  bool fitPageToPositionedWidth() const override {
+  bool useLegacyWidthMeasurement() const override {
     return engine_.profile == DK_PAGE_PROFILE_MADINAH_1441_V1;
   }
   double effectiveFontScale(double scale) const override {

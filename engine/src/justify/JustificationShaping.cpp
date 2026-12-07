@@ -392,7 +392,7 @@ static void disableMarkAttachment(vector<hb_feature_t>& features) {
 }
 
 hb_buffer_t* shapeForMeasurement(TextString text, hb_font_t* font, vector<hb_feature_t> features, const FeatureJustificationLayout* layout, const vector<GlyphParameterAssignment>& parameters) {
-  disableMarkAttachment(features);
+  if (!layout || !layout->useLegacyWidthMeasurement()) disableMarkAttachment(features);
   // Final positioning applies dependent mark deformation to the ink and attachment offsets.
   return shape(std::move(text), font, std::move(features), layout, parameters, false);
 }

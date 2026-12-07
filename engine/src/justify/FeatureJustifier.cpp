@@ -902,8 +902,13 @@ static JustResultByLine justifyLine(const LineTextInfo& lineTextInfo, hb_font_t*
                         .layout = &layout,
                         .catalog = layout.justificationCatalog(),
                         .oldMadinah = oldMadinah};
-      justInfo.layoutResult.resize(lineTextInfo.wordInfos.size());
-      justInfo.stretchWindows = stretchWindows(lineTextInfo.wordInfos);
+      if (layout.useLegacyWidthMeasurement()) {
+        for (const auto& word : lineTextInfo.wordInfos)
+          justInfo.layoutResult.push_back({getWidth(word.text, font, {}, &layout), {}});
+      } else {
+        justInfo.layoutResult.resize(lineTextInfo.wordInfos.size());
+        justInfo.stretchWindows = stretchWindows(lineTextInfo.wordInfos);
+      }
       stretchLine(lineTextInfo, justInfo, justOption.justType);
       result.fontFeatures = std::move(justInfo.fontFeatures);
     }
@@ -999,21 +1004,19 @@ std::vector<LineLayoutInfo> FeatureJustifier::justifyPage(
     const bool needsWidth = line.lineType == LineType::Line || (fitPage && line.width != 0);
     const bool fitLine = fitPage && line.width != 0;
     double naturalWidth = 0;
-    double pageFitWidth = 0;
     if (needsWidth) {
-      if (!oldMadinah) naturalWidth = getWidth(line.text, justifyFont, {}, &layout_);
-      pageFitWidth = naturalWidth;
-      if (oldMadinah || (fitLine && layout_.fitPageToPositionedWidth())) {
-        runtime::ShapingBuffer positioned{runtime::shape(line.text, justifyFont, {}, &layout_, {}, false)};
-        pageFitWidth = runtime::getBufferWidth(positioned.get());
+      if (oldMadinah) {
         // The static 1405 font needs mark positioning in stretch decisions too.
-        if (oldMadinah) naturalWidth = pageFitWidth;
+        runtime::ShapingBuffer positioned{runtime::shape(line.text, justifyFont, {}, &layout_, {}, false)};
+        naturalWidth = runtime::getBufferWidth(positioned.get());
+      } else {
+        naturalWidth = getWidth(line.text, justifyFont, {}, &layout_);
       }
     }
     naturalWidths.push_back(naturalWidth);
     if (!fitLine) continue;
     const double fontSizeLineWidthRatio = FONTSIZE * emScale / line.width;
-    const double ratio = (FONTSIZE / fontSizeLineWidthRatio) / pageFitWidth;
+    const double ratio = (FONTSIZE / fontSizeLineWidthRatio) / naturalWidth;
     minRatio = min(ratio, minRatio);
     maxRatio = max(ratio, maxRatio);
   }

@@ -24,9 +24,9 @@ class FeatureJustificationLayout {
   virtual ~FeatureJustificationLayout() = default;
 
   virtual hb_font_t* createFont(double scale, bool newFace) = 0;
-  // Static OpenType providers may include advance-changing GPOS features
-  // that depend on mark positioning. Include those in the page scale.
-  virtual bool fitPageToPositionedWidth() const { return false; }
+  // The 1441 runtime profile bases feature selection on fully positioned
+  // widths, measuring stretch candidates as isolated words.
+  virtual bool useLegacyWidthMeasurement() const { return false; }
   virtual double effectiveFontScale(double scale) const { return scale; }
   virtual bool useMadinahSpaceBudgets() const { return false; }
   virtual bool useCustomShapingCallbacks() const { return true; }
