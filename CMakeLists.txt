@@ -14,6 +14,14 @@ set(DIGITALKHATT_ENGINE_RESOURCES "${CMAKE_CURRENT_SOURCE_DIR}/resources")
 set(DIGITALKHATT_QURAN_DATABASE "${DIGITALKHATT_ENGINE_RESOURCES}/quran-data.sqlite"
   CACHE FILEPATH "Quran SQLite corpus used by the native Mushaf tools and corpus test")
 
+option(DIGITALKHATT_RUNTIME_ONLY "Build only the standalone C runtime" OFF)
+if(DIGITALKHATT_RUNTIME_ONLY)
+  add_subdirectory(lib/harfbuzz harfbuzz)
+  add_subdirectory(engine digitalkhatt)
+  add_subdirectory(runtime)
+  return()
+endif()
+
 if(NOT EMSCRIPTEN AND NOT TARGET PDFHummus::PDFWriter)
   include(FetchContent)
   FetchContent_Declare(PDFHummus

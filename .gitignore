@@ -6,3 +6,10 @@
 /resources/quran-data.sqlite
 .DS_Store
 __pycache__/
+/dist/
+/.tools/
+/.build/
+/packages/android/.gradle/
+/packages/android/*/.cxx/
+/packages/android/*/build/
+/packages/android/local.properties
