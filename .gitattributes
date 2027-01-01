@@ -1,2 +1,4 @@
 * text=auto eol=lf
 *.mp text eol=lf
+# Preserve upstream line endings and context indentation inside this patch.
+lib/harfbuzz/runtime-compat.patch -text -whitespace

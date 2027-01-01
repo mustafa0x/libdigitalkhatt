@@ -1,0 +1,212 @@
+diff --git a/src/OT/Layout/GPOS/Common.hh b/src/OT/Layout/GPOS/Common.hh
+index 701b189..6e434db 100644
+--- a/src/OT/Layout/GPOS/Common.hh
++++ b/src/OT/Layout/GPOS/Common.hh
+@@ -10,6 +10,7 @@ enum attach_type_t {
+ 
+   /* Each attachment should be either a mark or a cursive; can't be both. */
+   ATTACH_TYPE_MARK      = 0X01,
++  ATTACH_TYPE_LATE_CROSS_OFFSET = 0x04,
+   ATTACH_TYPE_CURSIVE   = 0X02,
+ };
+ 
+diff --git a/src/OT/Layout/GPOS/GPOS.hh b/src/OT/Layout/GPOS/GPOS.hh
+index b60b575..e923cff 100644
+--- a/src/OT/Layout/GPOS/GPOS.hh
++++ b/src/OT/Layout/GPOS/GPOS.hh
+@@ -106,9 +106,9 @@ propagate_attachment_offsets (hb_buffer_t *buffer,
+   }
+   else /*if (type & GPOS_impl::ATTACH_TYPE_MARK)*/
+   {
+-    if (HB_DIRECTION_IS_HORIZONTAL (direction))
++    if ((type & GPOS_impl::ATTACH_TYPE_LATE_CROSS_OFFSET) || HB_DIRECTION_IS_HORIZONTAL (direction))
+       pos[i].x_offset = hb_saturate_add (pos[i].x_offset, pos[j].x_offset);
+-    else
++    if ((type & GPOS_impl::ATTACH_TYPE_LATE_CROSS_OFFSET) || !HB_DIRECTION_IS_HORIZONTAL (direction))
+       pos[i].y_offset = hb_saturate_add (pos[i].y_offset, pos[j].y_offset);
+ 
+     // i is the position of the mark; j is the base.
+diff --git a/src/OT/Layout/GPOS/MarkArray.hh b/src/OT/Layout/GPOS/MarkArray.hh
+index 9b77c73..d024d35 100644
+--- a/src/OT/Layout/GPOS/MarkArray.hh
++++ b/src/OT/Layout/GPOS/MarkArray.hh
+@@ -59,7 +59,9 @@ apply_mark_attachment (hb_ot_apply_context_t *c,
+ 			  c->buffer->idx, glyph_pos);
+   }
+ 
+-  hb_position_t base_offset = resolve_cross_offset (buffer->pos, buffer->len, glyph_pos,
++  // Instance-aware fonts can reposition the base in a later lookup.
++  const bool late_cross_offset = c->font->has_instance_func ();
++  hb_position_t base_offset = late_cross_offset ? 0 : resolve_cross_offset (buffer->pos, buffer->len, glyph_pos,
+ 						      buffer->props.direction);
+ 
+   hb_glyph_position_t &mark = buffer->cur_pos();
+@@ -70,7 +72,7 @@ apply_mark_attachment (hb_ot_apply_context_t *c,
+     goto overflow;
+   }
+   c->font->record_glyph_positioning (buffer->cur(), c->lookup_index, c->subtable_index, buffer->info[glyph_pos].codepoint);
+-  mark.attach_type() = ATTACH_TYPE_MARK;
++  mark.attach_type() = ATTACH_TYPE_MARK | (late_cross_offset ? ATTACH_TYPE_LATE_CROSS_OFFSET : 0);
+   mark.x_offset = hb_clamp_to<hb_position_t> (roundf (base_x - mark_x));
+   mark.y_offset = hb_clamp_to<hb_position_t> (roundf (base_y - mark_y));
+   if (HB_DIRECTION_IS_HORIZONTAL (buffer->props.direction))
+diff --git a/src/OT/Layout/GSUB/AlternateSetWithParameters.hh b/src/OT/Layout/GSUB/AlternateSetWithParameters.hh
+index 28eec0a..5806920 100644
+--- a/src/OT/Layout/GSUB/AlternateSetWithParameters.hh
++++ b/src/OT/Layout/GSUB/AlternateSetWithParameters.hh
+@@ -12,12 +12,35 @@ namespace GSUB_impl {
+  * Parameter-set offsets are relative to this set. */
+ struct AlternateSetWithParameters
+ {
++  struct LegacyTatweels
++  {
++    bool sanitize (hb_sanitize_context_t *c) const
++    { return c->check_struct (this); }
++
++    F16DOT16 left, right;
++    DEFINE_SIZE_STATIC (8);
++  };
++
++  // In legacy normalized exports this word is the integer part of LTAT
++  // (-1, 0, or 1), not the first parameter-set offset.
++  bool is_legacy () const
++  {
++    if (!alternates.len) return false;
++    const auto &sets = StructAfter<decltype (parameterSetsX)> (alternates);
++    return sets.len == alternates.len && (sets[0] <= 1 || sets[0] == 0xFFFFu);
++  }
++
++  const Array16Of<LegacyTatweels> &legacy_tatweels () const
++  { return StructAfter<Array16Of<LegacyTatweels>> (alternates); }
++
+   bool sanitize (hb_sanitize_context_t *c) const
+   {
+     TRACE_SANITIZE (this);
+     if (unlikely (!alternates.sanitize (c))) return_trace (false);
+     const auto &parameterSets =
+ 	StructAfter<decltype (parameterSetsX)> (alternates);
++    if (alternates.len && c->check_range (&parameterSets, 4) && is_legacy ())
++      return_trace (legacy_tatweels ().sanitize (c));
+     return_trace (parameterSets.sanitize (c, this));
+   }
+ 
+@@ -53,7 +76,13 @@ struct AlternateSetWithParameters
+     if (unlikely (alt_index > parameterSets.len)) return_trace (false);
+ 
+     auto &info = c->buffer->cur ();
+-    if (!(this + parameterSets[alt_index - 1]).apply (c->font, info))
++    if (is_legacy ())
++    {
++      const auto &tats = legacy_tatweels ()[alt_index - 1];
++      if (!c->font->add_glyph_tatweels (info, tats.left.to_float (), tats.right.to_float ()))
++        return_trace (false);
++    }
++    else if (!(this + parameterSets[alt_index - 1]).apply (c->font, info))
+       return_trace (false);
+     c->replace_glyph (alternates[alt_index - 1]);
+     return_trace (true);
+diff --git a/src/OT/Layout/GSUB/SingleSubstFormat11.hh b/src/OT/Layout/GSUB/SingleSubstFormat11.hh
+index 69ee185..c03315a 100644
+--- a/src/OT/Layout/GSUB/SingleSubstFormat11.hh
++++ b/src/OT/Layout/GSUB/SingleSubstFormat11.hh
+@@ -30,13 +30,13 @@ struct SingleSubstFormat11
+   void closure (hb_closure_context_t *c) const
+   {
+     if (unlikely (!(this + coverage).intersects (c->glyphs))) return;
+-    c->output->add_array (substitutes.arrayZ, substitutes.len);
++    collect_substitutes (c->output);
+   }
+ 
+   void collect_glyphs (hb_collect_glyphs_context_t *c) const
+   {
+     if (unlikely (!(this + coverage).collect_coverage (c->input))) return;
+-    c->output->add_array (substitutes.arrayZ, substitutes.len);
++    collect_substitutes (c->output);
+   }
+ 
+   const Coverage &get_coverage () const { return this + coverage; }
+@@ -47,6 +47,37 @@ struct SingleSubstFormat11
+ 	   (this + coverage).get_coverage (c->glyphs[0]) != NOT_COVERED;
+   }
+ 
++  // Legacy normalized LTAT/RTAT exports put 10-byte records immediately
++  // before coverage. Modern exports use parallel glyph and offset arrays.
++  struct LegacyRecord
++  {
++    bool sanitize (hb_sanitize_context_t *c) const
++    { return c->check_struct (this); }
++
++    HBGlyphID16 glyph;
++    F16DOT16 left, right;
++    DEFINE_SIZE_STATIC (10);
++  };
++
++  bool is_legacy () const
++  {
++    if (!substitutes.len || coverage != 6 + 10u * substitutes.len)
++      return false;
++    const auto &sets = StructAfter<decltype (parameterSetsX)> (substitutes);
++    return sets.len != substitutes.len || sets[0] != 8 + 4u * substitutes.len;
++  }
++
++  const Array16Of<LegacyRecord> &legacy_records () const
++  { return reinterpret_cast<const Array16Of<LegacyRecord> &> (substitutes); }
++
++  void collect_substitutes (hb_set_t *out) const
++  {
++    if (is_legacy ())
++      for (const auto &record : legacy_records ()) out->add (record.glyph);
++    else
++      out->add_array (substitutes.arrayZ, substitutes.len);
++  }
++
+   bool apply (hb_ot_apply_context_t *c) const
+   {
+     TRACE_APPLY (this);
+@@ -55,6 +86,16 @@ struct SingleSubstFormat11
+     if (likely (index == NOT_COVERED)) return_trace (false);
+     if (unlikely (index >= substitutes.len)) return_trace (false);
+ 
++    if (is_legacy ())
++    {
++      const auto &record = legacy_records ()[index];
++      auto &info = c->buffer->cur ();
++      if (!c->font->add_glyph_tatweels (info, record.left.to_float (), record.right.to_float ()))
++        return_trace (false);
++      c->replace_glyph (record.glyph);
++      return_trace (true);
++    }
++
+     const auto &parameterSets =
+ 	StructAfter<decltype (parameterSetsX)> (substitutes);
+     if (unlikely (index >= parameterSets.len)) return_trace (false);
+@@ -79,8 +120,14 @@ struct SingleSubstFormat11
+     if (unlikely (!coverage.sanitize (c, this) ||
+ 		  !substitutes.sanitize (c)))
+       return_trace (false);
++    if (!substitutes.len) return_trace (true);
+     const auto &parameterSets =
+ 	StructAfter<decltype (parameterSetsX)> (substitutes);
++    if (coverage == 6 + 10u * substitutes.len)
++    {
++      if (!c->check_range (&parameterSets, 4)) return_trace (false);
++      if (is_legacy ()) return_trace (legacy_records ().sanitize (c));
++    }
+     return_trace (parameterSets.sanitize (c, this));
+   }
+ 
+diff --git a/src/hb-font.cc b/src/hb-font.cc
+index 35a39b3..6033e25 100644
+--- a/src/hb-font.cc
++++ b/src/hb-font.cc
+@@ -819,8 +819,8 @@ hb_font_get_cursive_anchor_default (hb_font_t *font,
+ 				    hb_position_t *y,
+ 				    void *user_data)
+ {
+-  *x = 0;
+-  *y = 0;
++  if (x) *x = 0;
++  if (y) *y = 0;
+ 
+   return false;
+ }
