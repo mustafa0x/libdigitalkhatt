@@ -13,42 +13,49 @@ set(digitalkhatt_includes
   "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
   "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
 
-# Prefer an installed Clipper2 (fast, common on native builds); fall back to
-# building from source when none is found or none is compatible with the
-# active toolchain -- e.g. cross-compiling to wasm32 under Emscripten, where
-# a native-arch system install can never satisfy the link.
-FetchContent_Declare(
-    Clipper2
-    GIT_REPOSITORY https://github.com/AngusJohnson/Clipper2.git
-    GIT_TAG        Clipper2_1.5.4
-    SOURCE_SUBDIR  CPP
-    FIND_PACKAGE_ARGS 1.5.4
-)
+if(NOT DIGITALKHATT_RUNTIME_ONLY)
+  # Prefer an installed Clipper2 (fast, common on native builds); fall back to
+  # building from source when none is found or none is compatible with the
+  # active toolchain -- e.g. cross-compiling to wasm32 under Emscripten, where
+  # a native-arch system install can never satisfy the link.
+  FetchContent_Declare(
+      Clipper2
+      GIT_REPOSITORY https://github.com/AngusJohnson/Clipper2.git
+      GIT_TAG        Clipper2_1.5.4
+      SOURCE_SUBDIR  CPP
+      FIND_PACKAGE_ARGS 1.5.4
+  )
 
-set(CLIPPER2_UTILS    OFF CACHE BOOL   "" FORCE)
-set(CLIPPER2_EXAMPLES OFF CACHE BOOL   "" FORCE)
-set(CLIPPER2_TESTS    OFF CACHE BOOL   "" FORCE)
-set(CLIPPER2_USINGZ   OFF CACHE STRING "" FORCE)
+  set(CLIPPER2_UTILS    OFF CACHE BOOL   "" FORCE)
+  set(CLIPPER2_EXAMPLES OFF CACHE BOOL   "" FORCE)
+  set(CLIPPER2_TESTS    OFF CACHE BOOL   "" FORCE)
+  set(CLIPPER2_USINGZ   OFF CACHE STRING "" FORCE)
 
-FetchContent_MakeAvailable(Clipper2)
+  FetchContent_MakeAvailable(Clipper2)
 
-# The installed Config package exports the Clipper2::Clipper2 namespaced
-# target; a source build (add_subdirectory via FetchContent) only defines
-# the plain Clipper2 target, so alias it to match either path uniformly.
-if (NOT TARGET Clipper2::Clipper2)
-  # Clipper2 1.5.4 uses std::back_inserter without including <iterator>.
-  if(MSVC)
-    target_compile_options(Clipper2 PRIVATE /FIiterator)
-  else()
-    target_compile_options(Clipper2 PRIVATE "SHELL:-include iterator")
+  # The installed Config package exports the Clipper2::Clipper2 namespaced
+  # target; a source build (add_subdirectory via FetchContent) only defines
+  # the plain Clipper2 target, so alias it to match either path uniformly.
+  if (NOT TARGET Clipper2::Clipper2)
+    # Clipper2 1.5.4 uses std::back_inserter without including <iterator>.
+    if(MSVC)
+      target_compile_options(Clipper2 PRIVATE /FIiterator)
+    else()
+      target_compile_options(Clipper2 PRIVATE "SHELL:-include iterator")
+    endif()
+    add_library(Clipper2::Clipper2 ALIAS Clipper2)
   endif()
-  add_library(Clipper2::Clipper2 ALIAS Clipper2)
 endif()
 
+if(DIGITALKHATT_RUNTIME_ONLY)
+  # Build PCRE2 without installing its development files in the runtime SDK.
+  set(_pcre2_source_subdir digitalkhatt-no-auto-add)
+endif()
 FetchContent_Declare(
     pcre2
     GIT_REPOSITORY https://github.com/PCRE2Project/pcre2.git
-    GIT_TAG        pcre2-10.47
+    GIT_TAG        f454e231fe5006dd7ff8f4693fd2b8eb94333429
+    SOURCE_SUBDIR  "${_pcre2_source_subdir}"
 )
 
 set(PCRE2_BUILD_PCRE2_8   OFF CACHE BOOL "" FORCE)
@@ -61,25 +68,41 @@ set(PCRE2_SUPPORT_LIBREADLINE OFF CACHE BOOL "" FORCE)
 
 # Compile frequently reused Tajweed expressions on supported desktop targets.
 # Keep PCRE2's interpreter on mobile and WebAssembly, and respect explicit OFF.
-if(CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Linux|Windows)$" AND
+if(NOT DIGITALKHATT_RUNTIME_ONLY AND
+   CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Linux|Windows)$" AND
    CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|ARM64|aarch64|x86_64|AMD64|amd64)$")
   set(PCRE2_SUPPORT_JIT ON CACHE BOOL "Enable PCRE2 just-in-time compilation")
 endif()
 
-FetchContent_MakeAvailable(pcre2)
+
+if(DIGITALKHATT_RUNTIME_ONLY)
+  function(digitalkhatt_add_runtime_pcre2)
+    set(BUILD_STATIC_LIBS ON)
+    set(BUILD_SHARED_LIBS OFF)
+    set(PCRE2_STATIC_PIC ON)
+    FetchContent_MakeAvailable(pcre2)
+    add_subdirectory("${pcre2_SOURCE_DIR}" "${pcre2_BINARY_DIR}" EXCLUDE_FROM_ALL)
+  endfunction()
+  digitalkhatt_add_runtime_pcre2()
+else()
+  FetchContent_MakeAvailable(pcre2)
+endif()
 
 # ---------------------------------------------------------------------------
 # digitalkhatt_core — Tajweed / regex library (no Qt, no layout)
 # ---------------------------------------------------------------------------
 
-add_library(digitalkhatt_core
+add_library(digitalkhatt_core STATIC
   src/Regex16.cpp
   src/tajweed/tajweed_service.cpp
 )
 
 target_include_directories(digitalkhatt_core PUBLIC ${digitalkhatt_includes})
 target_compile_features(digitalkhatt_core PUBLIC cxx_std_20)
-target_link_libraries(digitalkhatt_core PRIVATE pcre2-16-static Clipper2::Clipper2)
+target_link_libraries(digitalkhatt_core PRIVATE pcre2-16-static)
+if(NOT DIGITALKHATT_RUNTIME_ONLY)
+  target_link_libraries(digitalkhatt_core PRIVATE Clipper2::Clipper2)
+endif()
 
 
 # ---------------------------------------------------------------------------
@@ -90,9 +113,9 @@ target_link_libraries(digitalkhatt_core PRIVATE pcre2-16-static Clipper2::Clippe
 # ---------------------------------------------------------------------------
 
 option(DIGITALKHATT_ENABLE_LEGACY_JUSTIFIERS
-  "Build Madina, IndoPak, Experimental and Experimental2 justification" OFF)
+  "Build Madina, IndoPak, Experimental and Experimental2 justification" ${DIGITALKHATT_RUNTIME_ONLY})
 
-add_library(digitalkhatt_justify
+add_library(digitalkhatt_justify STATIC
   src/justify/declpolicy/FixedSlotDfa.cpp
   src/justify/declpolicy/CandidatePool.cpp
   src/justify/declpolicy/CandidatePool.h
@@ -109,7 +132,7 @@ add_library(digitalkhatt_justify
 )
 
 if(DIGITALKHATT_ENABLE_LEGACY_JUSTIFIERS)
-  target_sources(digitalkhatt_justify PRIVATE src/justify/FeatureJustifier.cpp)
+  target_sources(digitalkhatt_justify PRIVATE src/justify/FeatureJustifier.cpp src/justify/OldMadinahMarks.cpp)
   target_compile_definitions(digitalkhatt_justify PUBLIC DIGITALKHATT_ENABLE_LEGACY_JUSTIFIERS=1)
 endif()
 
@@ -142,6 +165,10 @@ if(BUILD_TESTING)
   digitalkhatt_justification_test(shrink_features justify/ShrinkFeaturesTest.cpp)
 endif()
 
+
+if(DIGITALKHATT_RUNTIME_ONLY)
+  return()
+endif()
 
 # ---------------------------------------------------------------------------
 # digitalkhatt_geometry — Qt-free 2D geometry / GJK-EPA collision library

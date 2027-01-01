@@ -19,9 +19,17 @@
 #include <digitalkhatt/justify/declpolicy/JustificationCatalog.h>
 #include <digitalkhatt/justify/declpolicy/JustificationCandidate.h>
 
+namespace digitalkhatt::justify {
+void fitOldMadinahMarks(std::vector<LineLayoutInfo>& page, hb_font_t* font);
+}
+
 namespace digitalkhatt::justify::runtime {
 
 using digitalkhatt::TextString;
+
+inline char16_t spacingBase(char16_t ch) {
+  return ch >= 0x0870 && ch <= 0x0887 ? u'ا' : ch;
+}
 
 struct ShapingBufferDeleter {
   void operator()(hb_buffer_t* buffer) const { hb_buffer_destroy(buffer); }
@@ -121,6 +129,8 @@ struct JustResultByLine {
   bool fitRenderedWidth = false;
   // A value asks the renderer to fit equal spaces using the final shaped advances.
   std::optional<int> minimumStretchSpacing;
+  int simpleStretchBudget = 0;
+  int ayaStretchBudget = 0;
   // Chosen recipe, independent of later widths and spacing adjustments.
   LineJustificationOperation operation = LineJustificationOperation::None;
   double addedSpaceAfterShrink = 0.0;
@@ -163,6 +173,7 @@ struct JustInfo {
   const FeatureJustificationLayout* layout = nullptr;
   const CompiledJustificationCatalog* catalog = nullptr;
   int lineIndex = -1;
+  bool oldMadinah = false;
   hb_buffer_t* recognitionBuffer = nullptr;
   // Last accepted measurement per word, with word-relative clusters. Used
   // only for recognition; GSUB still replays from the original text in order.

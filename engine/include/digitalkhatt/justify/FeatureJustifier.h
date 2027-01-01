@@ -25,6 +25,11 @@ class FeatureJustificationLayout {
   virtual ~FeatureJustificationLayout() = default;
 
   virtual hb_font_t* createFont(double scale, bool newFace) = 0;
+  // The 1441 runtime profile bases feature selection on fully positioned
+  // widths, measuring stretch candidates as isolated words.
+  virtual bool useLegacyWidthMeasurement() const { return false; }
+  virtual double effectiveFontScale(double scale) const { return scale; }
+  virtual bool useMadinahSpaceBudgets() const { return false; }
   virtual int scaleBy() const = 0;
   virtual int topSpace() const = 0;
   virtual int interLineSpacing() const = 0;
